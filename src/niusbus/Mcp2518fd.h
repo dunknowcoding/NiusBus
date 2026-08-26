@@ -446,10 +446,15 @@ class Mcp2518fdDriver : public CanDriver {
     return status;
   }
 
-  Status send(const CanFrame& frame) { return send(canFdFromClassic(frame)); }
+  Status send(const CanFrame& frame) {
+    const Status valid = validateCanFrame(frame);
+    return valid == NB_OK ? send(canFdFromClassic(frame)) : valid;
+  }
 
   Status sendAndWait(const CanFrame& frame, uint32_t timeout_ms = 50) {
-    return sendAndWait(canFdFromClassic(frame), timeout_ms);
+    const Status valid = validateCanFrame(frame);
+    return valid == NB_OK ? sendAndWait(canFdFromClassic(frame), timeout_ms)
+                          : valid;
   }
 
   Status sendAndWait(const CanFdFrame& frame, uint32_t timeout_ms = 50) {

@@ -1,9 +1,9 @@
 // niusbus/Can.h - the CAN types and the one API both CAN drivers implement.
 //
-// Every CAN controller in this library - the MCP2515 and the MCP2518FD - offers
-// the same calls for the same jobs, so a sketch written for one runs on the
-// other after changing the object's type. Where a chip cannot do something, the
-// call exists and returns NB_UNSUPPORTED rather than being missing.
+// Every CAN controller in this library - MCP2515, MCP2518FD and ESP32 TWAI -
+// offers the same calls for the same jobs, so a sketch written for one runs on
+// another after changing the object's type. Where a chip cannot do something,
+// the call exists and returns NB_UNSUPPORTED rather than being missing.
 //
 //   begin(crystal_hz, bitrate_bps)                 classic CAN 2.0
 //   beginCanFd(crystal_hz, nominal_bps, data_bps)  CAN FD (MCP2515: unsupported)
@@ -41,6 +41,37 @@ struct CanFrame {
     fillBytes(data, sizeof(data), 0);
   }
 };
+
+// Validates a frame without changing it. Controller drivers call this at their
+// boundary so a malformed identifier or oversized payload is never silently
+// put on the wire.
+inline Status validateCanFrame(const CanFrame& frame) {
+  if (frame.length > 8u) return NB_INVALID_ARGUMENT;
+  if (frame.extended) {
+    if (frame.id > 0x1FFFFFFFul) return NB_INVALID_ARGUMENT;
+  } else if (frame.id > 0x7FFul) {
+    return NB_INVALID_ARGUMENT;
+  }
+  return NB_OK;
+}
+
+// Strict builder for code that accepts values from configuration or a network.
+// Unlike the convenience builders below, this never masks an identifier or
+// clamps a payload. The output is unchanged when validation fails.
+inline Status makeCanFrame(uint32_t id, const uint8_t* payload, uint8_t size,
+                           bool extended, CanFrame* out) {
+  if (out == 0 || size > 8u || (size != 0u && payload == 0)) {
+    return NB_INVALID_ARGUMENT;
+  }
+  CanFrame candidate;
+  candidate.id = id;
+  candidate.length = size;
+  candidate.extended = extended;
+  if (payload != 0) copyBytes(candidate.data, payload, size);
+  const Status status = validateCanFrame(candidate);
+  if (status == NB_OK) *out = candidate;
+  return status;
+}
 
 // Builds an 11-bit data frame.
 //   id      0..0x7FF
@@ -319,6 +350,13 @@ class CanDriver {
   // Drops everything queued for transmission. Use it to recover after a
   // sendAndWait() timeout, or the next frame waits behind the dead one.
   virtual Status abortPendingTransmissions() = 0;
+
+  // Some controllers expose an explicit bus-off recovery lifecycle. Drivers
+  // without one retain the common API and report NB_UNSUPPORTED.
+  virtual Status recoverBusOff(uint32_t timeout_ms = 1000) {
+    (void)timeout_ms;
+    return NB_UNSUPPORTED;
+  }
 };
 
 // --- Transceiver control pin ------------------------------------------------

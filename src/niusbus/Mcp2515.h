@@ -276,7 +276,8 @@ class Mcp2515Driver : public CanDriver {
   // Returns kNotReady when all three buffers are still busy - retry, or use
   // sendAndWait() if you would rather block.
   Status send(const CanFrame& frame) {
-    if (frame.length > 8u) return NB_INVALID_ARGUMENT;
+    const Status valid = validateCanFrame(frame);
+    if (valid != NB_OK) return valid;
 
     uint8_t buffer_index = 0;
     const Status status = findFreeTxBuffer(&buffer_index);

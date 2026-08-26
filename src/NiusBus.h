@@ -32,6 +32,7 @@
 #include "niusbus/CanFd.h"
 #include "niusbus/Mcp2515.h"
 #include "niusbus/Mcp2518fd.h"
+#include "niusbus/Twai.h"
 #include "niusbus/Rs485.h"
 #include "niusbus/SerialTransport.h"
 #include "niusbus/Modbus.h"

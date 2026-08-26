@@ -20,6 +20,7 @@
 #include "Enc28j60.h"
 #include "Mcp2515.h"
 #include "Mcp2518fd.h"
+#include "Twai.h"
 #include "Modbus.h"
 #include "ModbusMaster.h"
 #include "Rs485.h"
@@ -31,6 +32,55 @@ namespace niusbus {
 
 // Pin number meaning "this board does not have that pin wired".
 static const uint8_t NB_NO_PIN = 0xFF;
+
+#if defined(ARDUINO_ARCH_ESP32)
+
+// --- ESP32 on-chip TWAI -----------------------------------------------------
+//
+// An ESP32 already contains the CAN controller. It still needs a physical
+// transceiver between the TX/RX pins and CANH/CANL.
+class Esp32Twai {
+ public:
+  Esp32Twai(int tx_pin, int rx_pin, uint8_t tx_queue_length = 5,
+            uint8_t rx_queue_length = 5)
+      : driver_(tx_pin, rx_pin, tx_queue_length, rx_queue_length) {}
+
+  Status begin(uint32_t bitrate_bps, CanMode mode = CAN_NORMAL) {
+    return driver_.begin(bitrate_bps, mode);
+  }
+  Status end() { return driver_.end(); }
+  Status setMode(CanMode mode) { return driver_.setMode(mode); }
+  Status send(const CanFrame& frame) { return driver_.send(frame); }
+  Status sendAndWait(const CanFrame& frame, uint32_t timeout_ms = 50) {
+    return driver_.sendAndWait(frame, timeout_ms);
+  }
+  Status receive(CanFrame* frame) { return driver_.receive(frame); }
+  bool available() { return driver_.available(); }
+  Status setFilter(uint8_t index, uint32_t id, uint32_t mask, bool extended) {
+    return driver_.setFilter(index, id, mask, extended);
+  }
+  Status acceptOnly(uint32_t id, bool extended = false) {
+    return driver_.acceptOnly(id, extended);
+  }
+  Status acceptAll() { return driver_.acceptAll(); }
+  Status errorCounters(CanErrorCounters* out) {
+    return driver_.errorCounters(out);
+  }
+  Status diagnostics(CanDiagnostics* out) { return driver_.diagnostics(out); }
+  Status clearDiagnostics() { return driver_.clearDiagnostics(); }
+  Status abortPendingTransmissions() {
+    return driver_.abortPendingTransmissions();
+  }
+  Status recoverBusOff(uint32_t timeout_ms = 1000) {
+    return driver_.recoverBusOff(timeout_ms);
+  }
+  Esp32TwaiDriver& driver() { return driver_; }
+
+ private:
+  Esp32TwaiDriver driver_;
+};
+
+#endif  // ARDUINO_ARCH_ESP32
 
 // --- MCP2515 CAN ------------------------------------------------------------
 //

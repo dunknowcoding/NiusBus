@@ -77,8 +77,9 @@ each one invites.
 
 **One API per category, not per chip**
 
-`Mcp2515` and `Mcp2518fd` implement the same interface, so moving between them
-is one line. Both Ethernet drivers share their address and diagnostic types.
+`Mcp2515`, `Mcp2518fd`, and ESP32's on-chip `Esp32Twai` implement the same
+classic-CAN interface, so moving between them changes only construction and
+bring-up. Both Ethernet drivers share their address and diagnostic types.
 Both Modbus masters share their method names.
 
 </td></tr>
@@ -126,6 +127,7 @@ costs 440 bytes of an Uno's RAM. The register-dump example costs 30 %.
 | MCP2515 + TJA1050 | `HW-184` on the PCB, 8 or 16 MHz can | `Mcp2515` |
 | MCP2515 + MCP2551, MCP25625 | `MCP2515 CAN MODULE`, `NiRen MCP2515_CAN` | `Mcp2515` |
 | MCP2518FD / MCP2517FD | `MCP2518FD CANFD`, usually with an ATA6560 | `Mcp2518fd` |
+| ESP32 on-chip TWAI + transceiver | ESP32 family MCU plus SN65HVD230/TJA105x/compatible physical layer | `Esp32Twai` |
 | MAX485 / MAX3485 / SP3485 | `RO RE DE DI` along one edge | `Rs485` |
 | XY-017, XY-K485, MAX13487 | four pins, no enable pin | `Rs485` |
 | Isolated RS-485 | a `B0505S-1W` brick, or an `ADM2483` | `Rs485` |
@@ -175,6 +177,34 @@ while (can.available() && can.receive(&frame) == NB_OK) { /* ... */ }
 Read the number on the metal can. An 8 MHz board told it has 16 MHz runs every
 bit rate at half speed and receives nothing — the most common MCP2515 problem,
 and not a wiring fault.
+
+</details>
+
+<details>
+<summary><b>ESP32 on-chip CAN (TWAI)</b></summary>
+
+```cpp
+Esp32Twai can(/*tx_pin=*/5, /*rx_pin=*/4);
+
+can.begin(/*bitrate_bps=*/500000);
+can.acceptOnly(0x321);
+
+uint8_t payload[2] = {0x12, 0x34};
+can.sendAndWait(canFrame(0x321, payload, sizeof(payload)));
+```
+
+The ESP32 contains the CAN controller, but still needs an external transceiver
+between TX/RX and CANH/CANL. The driver uses finite queues, rejects invalid
+frames instead of truncating them, rechecks hardware-filtered frames in
+software, retains error/loss diagnostics, and exposes bounded bus-off recovery.
+Supported preset rates are 25, 50, 100, 125, 250, 500, 800 kbit/s and 1 Mbit/s.
+
+For bursty or multi-sensor applications, size the receive and transmit queues
+for the largest burst that can arrive while the application is servicing other
+work. Prefer non-blocking `send()` and drain a bounded number of frames on each
+loop pass. `sendAndWait()` is intended for simple request/response sketches; a
+long wait can delay unrelated sensor work and allow a small receive queue to
+overflow. Queue capacity is fixed at construction, so this remains heap-free.
 
 </details>
 
