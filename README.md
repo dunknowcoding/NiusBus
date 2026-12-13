@@ -440,3 +440,18 @@ MIT — see [LICENSE](LICENSE).
 <br><br>
 <sub><i>If a board in your drawer is not in the catalogue, open an issue with a photograph of the silkscreen.</i></sub>
 </div>
+
+### Arduino-ESP32 4.0 and classic TWAI
+
+On ESP32-C5 and S31 the legacy TWAI calls are unavailable at link time.
+The node backend handles classic frames only. Use one task per driver and
+check the return value of every send. One borrowed TX frame is kept alive
+until the completion interrupt. Further sends return `NB_NOT_READY`.
+Filtering takes place after the RX queue, so size that queue for total
+bus traffic. Mode changes and timeout recovery can recreate the node and
+discard buffered RX frames. FD frames are ignored.
+
+For bring-up, check TX/RX against the board labels and connect a compatible
+CAN transceiver. Test loopback, then run example 16 on two terminated nodes
+at 500 kbit/s. Verify acknowledgments, remote frames, mixed IDs, RX overflow,
+a missing peer and bus-off recovery. Compile checks do not verify the bus.

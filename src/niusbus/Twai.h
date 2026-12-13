@@ -12,6 +12,10 @@
 #if defined(ARDUINO_ARCH_ESP32)
 
 #include <Arduino.h>
+#include <soc/soc_caps.h>
+#if SOC_TWAI_FD_SUPPORTED && __has_include(<esp_twai_onchip.h>)
+#include "TwaiNode.h"
+#else
 #include <driver/twai.h>
 
 namespace niusbus {
@@ -641,5 +645,6 @@ class Esp32TwaiDriver : public CanDriver {
 
 }  // namespace niusbus
 
+#endif  // node or legacy driver
 #endif  // ARDUINO_ARCH_ESP32
 #endif  // NIUSBUS_TWAI_H
