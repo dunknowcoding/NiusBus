@@ -9,7 +9,7 @@ the W5500 Lite &middot; the ENC28J60 that needs its own 3.3&nbsp;V supply</sub>
 
 <br><br>
 
-<a href="https://github.com/dunknowcoding/NiusBus"><img alt="version" src="https://img.shields.io/badge/version-0.2.0-1f6feb?style=for-the-badge"></a>
+<a href="https://github.com/dunknowcoding/NiusBus"><img alt="version" src="https://img.shields.io/badge/version-0.2.1-1f6feb?style=for-the-badge"></a>
 <a href="LICENSE"><img alt="licence" src="https://img.shields.io/badge/licence-MIT-3fb950?style=for-the-badge"></a>
 <img alt="boards" src="https://img.shields.io/badge/boards-48-8957e5?style=for-the-badge">
 <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-6e7681?style=for-the-badge">
