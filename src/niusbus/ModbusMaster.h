@@ -308,10 +308,10 @@ class ModbusRtuMaster {
     copyBytes(request, buffer_, adu_length);
 
     ModbusError last(NB_TIMEOUT);
-    const uint8_t attempts = static_cast<uint8_t>(options_.retries + 1u);
+    const uint16_t attempts = options_.retries + 1u;
     ++statistics_.requests;
 
-    for (uint8_t attempt = 0; attempt < attempts; ++attempt) {
+    for (uint16_t attempt = 0; attempt < attempts; ++attempt) {
       if (attempt != 0) ++statistics_.retries;
       copyBytes(buffer_, request, adu_length);
 
@@ -431,7 +431,7 @@ class ModbusTcpClient {
                         uint8_t* packed_bits) {
     const uint16_t needed = modbusCoilBytes(quantity);
     if (packed_bits == 0) return ModbusError(NB_INVALID_ARGUMENT);
-    if (needed + 8u > sizeof(buffer_)) return ModbusError(NB_BUFFER_TOO_SMALL);
+    if (needed + 9u > sizeof(buffer_)) return ModbusError(NB_BUFFER_TOO_SMALL);
 
     size_t pdu_length = 0;
     Status status = ModbusPdu::encodeRead(
@@ -443,6 +443,11 @@ class ModbusTcpClient {
     const ModbusError error = exchange(unit, pdu_length, &received);
     if (!error.ok()) return error;
 
+    // A short reply must not leave stale bits in the caller's buffer.
+    if (buffer_[7] == MODBUS_READ_COILS &&
+        (received != needed + 2u || buffer_[8] != needed)) {
+      return ModbusError(NB_FRAME_ERROR);
+    }
     uint16_t byte_count = 0;
     return ModbusPdu::parseCoils(buffer_ + 7, received, MODBUS_READ_COILS,
                                  packed_bits, needed, &byte_count);
@@ -505,7 +510,7 @@ class ModbusTcpClient {
                             uint16_t quantity, uint16_t* values) {
     if (values == 0) return ModbusError(NB_INVALID_ARGUMENT);
     // MBAP header is 6 bytes, then unit + function + byte count.
-    if (quantity == 0 || (quantity * 2u) + 9u > sizeof(buffer_)) {
+    if (quantity == 0 || quantity > (sizeof(buffer_) - 9u) / 2u) {
       return ModbusError(NB_BUFFER_TOO_SMALL);
     }
 
@@ -538,12 +543,19 @@ class ModbusTcpClient {
     if (!transport_.connected()) return ModbusError(NB_NOT_READY);
     if (pdu_length + 7u > sizeof(buffer_)) return ModbusError(NB_BUFFER_TOO_SMALL);
 
+    // readResponse can overwrite the PDU even when the transaction ID is stale.
+    uint8_t request[NIUSBUS_MODBUS_BUFFER - 7];
+    if (options_.retries) copyBytes(request, buffer_ + 7, pdu_length);
+
     ModbusError last(NB_TIMEOUT);
-    const uint8_t attempts = static_cast<uint8_t>(options_.retries + 1u);
+    const uint16_t attempts = options_.retries + 1u;
     ++statistics_.requests;
 
-    for (uint8_t attempt = 0; attempt < attempts; ++attempt) {
-      if (attempt != 0) ++statistics_.retries;
+    for (uint16_t attempt = 0; attempt < attempts; ++attempt) {
+      if (attempt != 0) {
+        ++statistics_.retries;
+        copyBytes(buffer_ + 7, request, pdu_length);
+      }
       const uint16_t transaction = next_transaction_++;
       if (next_transaction_ == 0) next_transaction_ = 1;
 
@@ -590,7 +602,7 @@ class ModbusTcpClient {
     if (be::get16(buffer_ + 2) != 0u) return ModbusError(NB_PROTOCOL_ERROR);
     const uint16_t length = be::get16(buffer_ + 4);
     if (length < 2u) return ModbusError(NB_FRAME_ERROR);
-    if (static_cast<size_t>(length) + 6u > sizeof(buffer_)) {
+    if (length > sizeof(buffer_) - 6u) {
       return ModbusError(NB_BUFFER_TOO_SMALL);
     }
 

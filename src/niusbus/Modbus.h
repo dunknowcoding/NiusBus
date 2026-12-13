@@ -181,7 +181,7 @@ inline void modbusSetCoilBit(uint8_t* packed, uint16_t index, bool value) {
 }
 
 inline uint16_t modbusCoilBytes(uint16_t coil_count) {
-  return static_cast<uint16_t>((coil_count + 7u) / 8u);
+  return static_cast<uint16_t>(coil_count / 8u + (coil_count % 8u != 0u));
 }
 
 // --- PDU codec --------------------------------------------------------------
@@ -303,7 +303,7 @@ class ModbusPdu {
 
     const uint8_t byte_count = pdu[1];
     if ((byte_count % 2u) != 0u) return ModbusError(NB_FRAME_ERROR);
-    if (length < static_cast<size_t>(byte_count) + 2u) {
+    if (length != static_cast<size_t>(byte_count) + 2u) {
       return ModbusError(NB_FRAME_ERROR);
     }
 
@@ -326,7 +326,7 @@ class ModbusPdu {
     if (length < 2u) return ModbusError(NB_FRAME_ERROR);
 
     const uint8_t byte_count = pdu[1];
-    if (length < static_cast<size_t>(byte_count) + 2u) {
+    if (length != static_cast<size_t>(byte_count) + 2u) {
       return ModbusError(NB_FRAME_ERROR);
     }
     if (byte_count > capacity) return ModbusError(NB_BUFFER_TOO_SMALL);
