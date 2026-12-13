@@ -9,10 +9,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NIUSBUS_VERSION_MAJOR 1
-#define NIUSBUS_VERSION_MINOR 0
+#define NIUSBUS_VERSION_MAJOR 0
+#define NIUSBUS_VERSION_MINOR 2
 #define NIUSBUS_VERSION_PATCH 0
-#define NIUSBUS_VERSION_STRING "1.0.0"
+#define NIUSBUS_VERSION_STRING "0.2.0"
 
 namespace niusbus {
 
