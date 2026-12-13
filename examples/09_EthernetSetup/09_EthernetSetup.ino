@@ -9,7 +9,7 @@
 
     Module   Arduino Uno    Note
     -------  -------------  ------------------------------------------------
-    3.3V     3.3V           NEVER 5 V on this pin
+    3.3V     External 3.3 V  Regulated supply; NEVER 5 V on this pin
     5V       5V             only on boards that have their own regulator
     GND      GND
     SCS      D10
@@ -19,8 +19,10 @@
     RST      D9             optional but worth wiring: it makes reset reliable
     INT      D2             optional
 
-    The signal pins are 5 V tolerant on genuine WIZnet modules, so an Uno can
-    drive them directly. Power the board from 3.3V or from 5V, never both.
+    Use a shared ground between the Uno and the external supply. The UNO R3
+    3.3 V pin is rated for 50 mA; WIZ850io needs 141 mA typical in normal use.
+    Its 3.3 V supply is separate from its 5 V-tolerant signal inputs. Verify
+    the pinout and logic levels for other modules. Never use both power inputs.
 
   About the MAC address
     Every device on a network segment needs a different one. The address made

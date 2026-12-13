@@ -545,6 +545,11 @@ Genuine WIZnet modules with the magnetics on board. 3.3 V supply only. The
 WIZ550io additionally carries a factory-assigned MAC address and a `RDY` pin —
 wait for `RDY` to go high after reset before the first SPI access.
 
+For the [WIZ850io two-header module](https://docs.wiznet.io/Product/ioModule/WIZ850io#pin-information),
+J1 pins 1/2 are GND, 3 MOSI, 4 SCLK, 5 active-low chip select, and 6 INTn;
+J2 pins 1–6 are GND, 3V3D, 3V3D, NC, RSTn, and MISO. Use the vendor's pin-1
+orientation. Do not power it from the UNO R3 3.3 V pin; see [wiring](getting-started.md#ethernet-with-a-w5500).
+
 **Driver:** `W5500`  ·  **Catalog keys:** `wiz850io`, `wiz550io`
 
 ---

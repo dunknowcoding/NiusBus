@@ -335,7 +335,7 @@ A few per thousand means the line is marginal and will fail properly later. See
 
 | Module | Arduino Uno |
 | --- | --- |
-| `3.3V` | 3.3V — **never 5 V** |
+| `3.3V` | External regulated 3.3 V with sufficient current — **never 5 V** |
 | `GND` | GND |
 | `SCS` | D10 |
 | `SCLK` | D13 |
@@ -343,6 +343,11 @@ A few per thousand means the line is marginal and will fail properly later. See
 | `MISO` | D12 |
 | `RST` | D9 (optional, but worth it) |
 | `INT` | D2 (optional) |
+
+Share ground with the external supply. The [UNO R3 3.3 V pin is rated for 50 mA](https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf),
+while [WIZ850io draws 141 mA typical in normal operation](https://docs.wiznet.io/Product/ioModule/WIZ850io#electrical-characteristics).
+Use the module's documented supply input; do not assume generic breakout boards
+share WIZ850io's signal pinout, logic levels, or power requirements.
 
 ### DHCP
 
