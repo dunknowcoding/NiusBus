@@ -11,7 +11,7 @@
 //   Mcp2515 can(10, 2);                                   // CS on D10, INT on D2
 //   void setup() {
 //     Serial.begin(115200);
-//     Status status = can.begin(Mcp2515Crystal::k8MHz, CanBitRate::k500k);
+//     Status status = can.begin(8000000ul, 500000ul);
 //     if (status != NB_OK) Serial.println(toString(status));
 //   }
 //

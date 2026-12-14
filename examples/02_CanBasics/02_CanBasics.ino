@@ -4,11 +4,11 @@
   Sends one frame a second and prints everything that arrives.
 
   Hardware
-    An MCP2515 breakout - HW-184 or any of its clones.
+    Example wiring for a verified 5 V MCP2515 breakout only.
 
     Module   Arduino Uno    Note
     -------  -------------  ------------------------------------------------
-    VCC      5V             most of these boards are 5 V only
+    VCC      5V             check supply and logic levels before wiring
     GND      GND
     CS       D10            any free digital pin
     SO       D12 (MISO)     SO is the module's output
@@ -44,7 +44,12 @@ using namespace niusbus;
 //   int_pin  the pin wired to INT; omit it if you left INT unconnected
 Mcp2515 can(/*cs_pin=*/10, /*int_pin=*/2);
 
-static const uint32_t kCrystalHz = 8000000;   // the number on the metal can
+// Match the oscillator marking. The Waveshare Pico-CAN-B schematic shows
+// Y1 = 16 MHz. This changes timing only. Verify the carrier pinout separately.
+#ifndef NIUSBUS_EXAMPLE_CAN_CLOCK_HZ
+#define NIUSBUS_EXAMPLE_CAN_CLOCK_HZ 8000000UL
+#endif
+static const uint32_t kCrystalHz = NIUSBUS_EXAMPLE_CAN_CLOCK_HZ;
 static const uint32_t kBitrateBps = 500000;   // every node must agree on this
 
 static uint32_t last_send_ms = 0;

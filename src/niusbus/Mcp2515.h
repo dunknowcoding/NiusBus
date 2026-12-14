@@ -1,12 +1,8 @@
 // niusbus/Mcp2515.h - Microchip MCP2515 stand-alone CAN controller over SPI.
 //
-// Drives every MCP2515 breakout on the market. The two you will actually meet:
-//
-//   HW-184          MCP2515 + TJA1050, 8 MHz can, 5 V only.
-//                   Silkscreen: VCC GND CS SO SI SCK INT | H L
-//   "16 MHz" clone  Same PCB, 16.000 MHz can. Pass 16000000 as the crystal or
-//                   every bit rate comes out at half speed - the single most
-//                   common reason an MCP2515 board "receives nothing".
+// Match the oscillator marking to crystal_hz. An 8 MHz board configured for
+// 16 MHz runs at half the intended bit rate, and the reverse runs at double.
+// Check supply and logic levels against the specific carrier schematic.
 //
 // SO is the module's output -> wire it to the MCU's MISO.
 // SI is the module's input  -> wire it to the MCU's MOSI.
@@ -40,7 +36,7 @@ struct Mcp2515Timing {
 //
 // `sample_point_pct` is where in the bit the controller samples. 75 % suits
 // almost everything; CANopen and J1939 profiles sometimes ask for 87 %.
-// Returns kUnsupported if no register combination lands within 0.5 % of the
+// Returns NB_UNSUPPORTED if no register combination lands within 0.5 % of the
 // requested rate.
 inline Status solveMcp2515Timing(uint32_t crystal_hz,
                                  uint32_t bits_per_second,
@@ -49,47 +45,46 @@ inline Status solveMcp2515Timing(uint32_t crystal_hz,
   if (out == 0 || bits_per_second == 0 || crystal_hz == 0) return NB_INVALID_ARGUMENT;
   if (sample_point_pct < 50 || sample_point_pct > 90) return NB_INVALID_ARGUMENT;
 
+  // MCP2515 is a classic CAN controller (DS20001801J, sections 5 and 13).
+  // Table 13-2 allows FOSC above 25 MHz only at VDD = 4.5..5.5 V.
+  if (bits_per_second > 1000000ul || crystal_hz < 1000000ul ||
+      crystal_hz > 40000000ul) return NB_UNSUPPORTED;
   const uint32_t fosc = crystal_hz;
   uint32_t best_error = 0xFFFFFFFFul;
   Mcp2515Timing best;
 
   // Larger TQ counts resynchronise more finely, so walk down from the top and
   // only replace a candidate when the new one is strictly more accurate.
-  for (uint8_t ntq = 25; ntq >= 4; --ntq) {
+  for (uint8_t ntq = 25; ntq >= 5; --ntq) {
     const uint32_t divisor = 2ul * ntq * bits_per_second;
-    if (divisor == 0) continue;
 
     uint32_t brp = (fosc + (divisor / 2ul)) / divisor;   // rounded BRP+1
     if (brp < 1ul) brp = 1ul;
     if (brp > 64ul) continue;
 
-    const uint32_t actual = fosc / (2ul * brp * ntq);
-    const uint32_t error = (actual > bits_per_second) ? (actual - bits_per_second)
-                                                      : (bits_per_second - actual);
+    const uint32_t divider = 2ul * brp * ntq;
+    if (fosc > 1000000ul * divider) continue;
+    // Compare before truncating actual_bps. The largest product is
+    // 1,000,000 * 2 * 64 * 25 and fits even on 32-bit Arduino targets.
+    const uint32_t target = bits_per_second * divider;
+    const uint32_t delta = fosc > target ? fosc - target : target - fosc;
+    if (delta > target / 200ul) continue;
+    const uint32_t error = delta / divider;
     if (error >= best_error) continue;
-    // Reject anything worse than 0.5 %: CAN cannot tolerate more.
-    if (error > (bits_per_second / 200ul)) continue;
+    const uint32_t actual = fosc / divider;
 
-    // Split the bit: sync (always 1 TQ) + prop + phase1 run up to the sample
-    // point, phase2 follows it.
-    uint8_t ps2 = static_cast<uint8_t>(
-        (static_cast<uint32_t>(ntq) * (100u - sample_point_pct) + 50u) / 100u);
-    if (ps2 < 1u) ps2 = 1u;
-    if (ps2 > 8u) ps2 = 8u;
-
-    const int16_t remaining =
-        static_cast<int16_t>(ntq) - 1 - static_cast<int16_t>(ps2);
-    if (remaining < 2) continue;      // need at least prop = 1 and ps1 = 1
-    if (remaining > 16) continue;     // prop and ps1 hold 8 TQ each at most
-
-    uint8_t ps1 = static_cast<uint8_t>(remaining / 2);
-    uint8_t prop = static_cast<uint8_t>(remaining - ps1);
-    if (prop > 8u) { prop = 8u; ps1 = static_cast<uint8_t>(remaining - 8); }
-    if (prop < 1u) { prop = 1u; ps1 = static_cast<uint8_t>(remaining - 1); }
-    if (ps1 < 1u || ps1 > 8u) continue;
-
-    // The synchronisation jump width can never exceed phase segment 2.
-    const uint8_t sjw = (ps2 < 4u) ? ps2 : 4u;
+    // DS20001801J 5.5: PropSeg + PS1 >= PS2, PS2 > SJW. The information
+    // processing time requires at least 2 TQ after the sample. PropSeg and
+    // PS1 each occupy 1..8 TQ. Clamp the requested sample to that window.
+    const uint8_t min_ps2 = ntq > 19u ? ntq - 17u : 2u;
+    const uint8_t max_ps2 = ntq > 17u ? 8u : (ntq - 1u) / 2u;
+    uint8_t ps2 = static_cast<uint8_t>((ntq * (100u - sample_point_pct) + 50u) / 100u);
+    if (ps2 < min_ps2) ps2 = min_ps2;
+    if (ps2 > max_ps2) ps2 = max_ps2;
+    const uint8_t remaining = ntq - 1u - ps2;
+    const uint8_t ps1 = remaining / 2u;
+    const uint8_t prop = remaining - ps1;
+    const uint8_t sjw = ps2 > 4u ? 4u : ps2 - 1u;
 
     best.cnf1 = static_cast<uint8_t>(((sjw - 1u) << 6) | ((brp - 1ul) & 0x3Fu));
     best.cnf2 = static_cast<uint8_t>(0x80u |               // PS2 length from CNF3
@@ -147,8 +142,9 @@ class Mcp2515Driver : public CanDriver {
   Status begin(const Mcp2515Config& config) {
     if (!bus_.valid()) return NB_INVALID_ARGUMENT;
 
+    Mcp2515Timing candidate;
     Status status = solveMcp2515Timing(config.crystal_hz, config.bitrate_bps,
-                                       &timing_, config.sample_point_pct);
+                                       &candidate, config.sample_point_pct);
     if (status != NB_OK) return status;
 
     status = reset();
@@ -161,9 +157,9 @@ class Mcp2515Driver : public CanDriver {
     if (status != NB_OK) return status;
     if ((canstat & kModeMask) != 0x80u) return NB_DEVICE_NOT_FOUND;
 
-    status = chain(status, writeRegister(kRegCnf1, timing_.cnf1));
-    status = chain(status, writeRegister(kRegCnf2, timing_.cnf2));
-    status = chain(status, writeRegister(kRegCnf3, timing_.cnf3));
+    status = chain(status, writeRegister(kRegCnf1, candidate.cnf1));
+    status = chain(status, writeRegister(kRegCnf2, candidate.cnf2));
+    status = chain(status, writeRegister(kRegCnf3, candidate.cnf3));
     if (status != NB_OK) return status;
 
     // Accept everything until the sketch installs filters.
@@ -179,7 +175,9 @@ class Mcp2515Driver : public CanDriver {
       if (status != NB_OK) return status;
     }
 
-    return setMode(config.mode);
+    status = setMode(config.mode);
+    if (status == NB_OK) timing_ = candidate;
+    return status;
   }
 
   // Classic CAN 2.0 - the shared two-argument form.
@@ -222,6 +220,7 @@ class Mcp2515Driver : public CanDriver {
   const Mcp2515Timing& timing() const { return timing_; }
 
   Status reset() {
+    timing_ = Mcp2515Timing();
     const uint8_t instruction = kCmdReset;
     const Status status = command(&instruction, 1);
     if (status != NB_OK) return status;
@@ -794,7 +793,7 @@ class Mcp2515Driver : public CanDriver {
     // Ambiguous until a write proves otherwise: either normal mode, or silence.
     const bool reads_all_zero = (canstat == 0x00u);
 
-    // 3. Does a write stick? CNF3 is safe to scribble on outside normal mode
+    // 3. Does a write stick? CNF3 is writable in configuration mode
     //    and proves both directions of the bus, which a read alone does not:
     //    a floating MISO can read plausibly while MOSI is disconnected.
     out->stage = PROBE_STAGE_CONFIG;
@@ -817,16 +816,29 @@ class Mcp2515Driver : public CanDriver {
     }
 
     uint8_t saved_cnf3 = 0;
-    readRegister(kRegCnf3, &saved_cnf3);
-    const uint8_t pattern = 0x05;
-    writeRegister(kRegCnf3, pattern);
+    status = readRegister(kRegCnf3, &saved_cnf3);
+    if (status != NB_OK) {
+      out->fail(PROBE_STAGE_CONFIG, status, NB_TEXT("cannot save CNF3"));
+      setMode(entry_mode);
+      return NB_OK;
+    }
+    // Exercise a different PS2 value even if the original was already 5.
+    const uint8_t pattern = (saved_cnf3 & 0x07u) == 5u ? 6u : 5u;
     uint8_t readback = 0;
-    status = readRegister(kRegCnf3, &readback);
-    writeRegister(kRegCnf3, saved_cnf3);
-    if (status != NB_OK || (readback & 0x07u) != pattern) {
+    status = writeRegister(kRegCnf3, (saved_cnf3 & 0xF8u) | pattern);
+    if (status == NB_OK) status = readRegister(kRegCnf3, &readback);
+    // Even a failed transfer may have changed the chip. Do not enter normal
+    // mode until the original timing has been read back successfully.
+    uint8_t restored = 0;
+    if (writeRegister(kRegCnf3, saved_cnf3) != NB_OK ||
+        readRegister(kRegCnf3, &restored) != NB_OK || restored != saved_cnf3) {
+      timing_ = Mcp2515Timing();
       out->fail(PROBE_STAGE_CONFIG, NB_IO_ERROR,
-                NB_TEXT("a register write did not stick - MOSI may be disconnected, or "
-                        "the SPI clock is too fast for the wiring"),
+                NB_TEXT("cannot verify CNF3 restoration - reinitialize the controller"));
+      return NB_OK;
+    }
+    if (status != NB_OK || (readback & 0x07u) != pattern) {
+      out->fail(PROBE_STAGE_CONFIG, NB_IO_ERROR, NB_TEXT("CNF3 write or readback failed"),
                 NB_TEXT("CNF3"), kRegCnf3, readback, pattern);
       setMode(entry_mode);
       return NB_OK;
@@ -851,7 +863,11 @@ class Mcp2515Driver : public CanDriver {
       }
     }
 
-    setMode(entry_mode);
+    status = setMode(entry_mode);
+    if (status != NB_OK) {
+      out->fail(PROBE_STAGE_CONFIG, status, NB_TEXT("cannot restore the original CAN mode"));
+      return NB_OK;
+    }
     out->pass();
     return NB_OK;
   }

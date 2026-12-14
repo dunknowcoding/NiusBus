@@ -142,7 +142,7 @@ Version identification:
 
 | Macro | Type | Value |
 | --- | --- | --- |
-| `NIUSBUS_VERSION_STRING` | string literal | `"0.2.1"` |
+| `NIUSBUS_VERSION_STRING` | string literal | `"0.2.2"` |
 | `NIUSBUS_VERSION_MAJOR` | integer | `0` |
 | `NIUSBUS_VERSION_MINOR` | integer | `2` |
 | `NIUSBUS_VERSION_PATCH` | integer | `1` |

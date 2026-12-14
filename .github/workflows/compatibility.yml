@@ -15,6 +15,10 @@ jobs:
           python3 tests/version.py
           c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tests/modbus_tcp.cpp -o "$RUNNER_TEMP/test"
           "$RUNNER_TEMP/test"
+          for chip in mcp2515 w5500; do
+            c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all "tests/$chip.cpp" -o "$RUNNER_TEMP/$chip"
+            timeout 15 "$RUNNER_TEMP/$chip"
+          done
       - uses: arduino/setup-arduino-cli@81d310742121c928ea9c8bbd407b4217b432ae02
       - name: Install board package
         run: |
@@ -24,3 +28,7 @@ jobs:
         run: |
           arduino-cli compile -b arduino:avr:uno --library . examples/01_ModuleCatalog
           arduino-cli compile -b arduino:avr:uno --library . examples/10_ModbusTcpClient
+          arduino-cli compile -b arduino:avr:uno --library . examples/02_CanBasics
+          arduino-cli compile -b arduino:avr:uno --library . --build-property compiler.cpp.extra_flags=-DNIUSBUS_EXAMPLE_CAN_CLOCK_HZ=16000000UL examples/03_CanDiagnostics
+          arduino-cli compile -b arduino:avr:uno --library . examples/15_HardwareProbe
+          arduino-cli compile -b arduino:avr:uno --library . --build-property compiler.cpp.extra_flags=-DPROBE_W5500 examples/15_HardwareProbe

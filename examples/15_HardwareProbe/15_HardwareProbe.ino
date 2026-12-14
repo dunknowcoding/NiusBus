@@ -42,13 +42,22 @@ using namespace niusbus;
 // ---------------------------------------------------------------------------
 // Pick the module you are debugging.
 // ---------------------------------------------------------------------------
+// Define one PROBE_* here or via compiler.cpp.extra_flags, e.g. -DPROBE_W5500.
+// Run on an idle bench. Self-test temporarily writes CNF3 or RTR.
+#if !defined(PROBE_MCP2515) && !defined(PROBE_MCP2518FD) && !defined(PROBE_W5500) && !defined(PROBE_ENC28J60) && !defined(PROBE_RS485)
 #define PROBE_MCP2515
-// #define PROBE_MCP2518FD
-// #define PROBE_W5500
-// #define PROBE_ENC28J60
-// #define PROBE_RS485
+#endif
+#if (defined(PROBE_MCP2515) + defined(PROBE_MCP2518FD) + defined(PROBE_W5500) + defined(PROBE_ENC28J60) + defined(PROBE_RS485)) != 1
+#error "Select exactly one PROBE_* target"
+#endif
 
 #if defined(PROBE_MCP2515)
+// Match the oscillator marking. The Waveshare Pico-CAN-B schematic shows
+// Y1 = 16 MHz. This changes timing only. Verify the carrier pinout separately.
+#ifndef NIUSBUS_EXAMPLE_CAN_CLOCK_HZ
+#define NIUSBUS_EXAMPLE_CAN_CLOCK_HZ 8000000UL
+#endif
+static const uint32_t kCrystalHz = NIUSBUS_EXAMPLE_CAN_CLOCK_HZ;
 Mcp2515 device(/*cs_pin=*/10, /*int_pin=*/2);
 static const char kName[] = "MCP2515";
 
@@ -122,8 +131,8 @@ static void runSelfTest(bool include_loopback) {
                          "Check the crystal and its load capacitors."));
         break;
       case PROBE_STAGE_CONFIG:
-        Serial.println(F("  -> reads work but writes do not. MOSI is the "
-                         "usual suspect; so is too fast an SPI clock."));
+        Serial.println(F("  -> check the register report and SPI wiring. "
+                         "Reinitialize after a restoration failure."));
         break;
       case PROBE_STAGE_TIMING:
         Serial.println(F("  -> call begin() before probing, or the requested "
@@ -134,8 +143,7 @@ static void runSelfTest(bool include_loopback) {
                          "on the board rather than out on the bus."));
         break;
       case PROBE_STAGE_LINK:
-        Serial.println(F("  -> everything on the board is fine and there is "
-                         "nothing on the other end of the cable."));
+        Serial.println(F("  -> check SPI read status before diagnosing the cable."));
         break;
       default:
         break;
@@ -204,7 +212,7 @@ void setup() {
 #if defined(PROBE_MCP2515)
   // Probing works before begin(), and the self-test will say so - but the
   // timing stage cannot pass until the chip has been configured.
-  const Status status = device.begin(/*crystal_hz=*/8000000,
+  const Status status = device.begin(/*crystal_hz=*/kCrystalHz,
                                      /*bitrate_bps=*/500000);
   Serial.print(F("begin() -> "));
   Serial.println(toString(status));

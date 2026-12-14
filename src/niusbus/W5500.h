@@ -850,44 +850,58 @@ class W5500Driver {
       return NB_OK;
     }
 
-    // A write has to stick. The retry register is safe to scribble on.
+    // RTR controls retransmission time. Probe only on an idle interface.
     out->stage = PROBE_STAGE_CONFIG;
     uint8_t saved[2] = {0, 0};
-    readCommon(kRegRtr, saved, 2);
-    const uint8_t pattern[2] = {0x12, 0x34};
-    writeCommon(kRegRtr, pattern, 2);
+    status = readCommon(kRegRtr, saved, 2);
+    if (status != NB_OK) {
+      out->fail(PROBE_STAGE_CONFIG, status, NB_TEXT("cannot save RTR"));
+      return NB_OK;
+    }
+    const uint8_t pattern[2] = {0x12, static_cast<uint8_t>(saved[1] == 0x34 ? 0x35 : 0x34)};
     uint8_t readback[2] = {0, 0};
-    status = readCommon(kRegRtr, readback, 2);
-    writeCommon(kRegRtr, saved, 2);
-    if (status != NB_OK || readback[0] != 0x12u || readback[1] != 0x34u) {
+    status = writeCommon(kRegRtr, pattern, 2);
+    if (status == NB_OK) status = readCommon(kRegRtr, readback, 2);
+    // A failed pattern write may have reached the hardware in part.
+    uint8_t restored[2] = {0, 0};
+    if (writeCommon(kRegRtr, saved, 2) != NB_OK ||
+        readCommon(kRegRtr, restored, 2) != NB_OK || be::get16(restored) != be::get16(saved)) {
       out->fail(PROBE_STAGE_CONFIG, NB_IO_ERROR,
-                NB_TEXT("a register write did not stick - MOSI may be disconnected, or "
-                        "the SPI clock is too fast for the wiring"),
-                NB_TEXT("RTR"), kRegRtr, be::get16(readback), 0x1234u);
+                NB_TEXT("cannot verify RTR restoration - reinitialize the controller"));
+      return NB_OK;
+    }
+    if (status != NB_OK || be::get16(readback) != be::get16(pattern)) {
+      out->fail(PROBE_STAGE_CONFIG, NB_IO_ERROR, NB_TEXT("RTR write or readback failed"),
+                NB_TEXT("RTR"), kRegRtr, be::get16(readback), be::get16(pattern));
       return NB_OK;
     }
 
-    // A MAC of all zeroes means begin() never ran, and nothing will work.
     MacAddress mac;
     status = readCommon(kRegShar, mac.bytes, 6);
-    if (status == NB_OK) {
-      bool all_zero = true;
-      for (uint8_t i = 0; i < 6u; ++i) {
-        if (mac.bytes[i] != 0u) all_zero = false;
-      }
-      if (all_zero) {
-        out->fail(PROBE_STAGE_CONFIG, NB_NOT_READY,
-                  NB_TEXT("the MAC address is all zeroes, so begin() has not run"),
-                  NB_TEXT("SHAR"), kRegShar, 0, 1);
-        return NB_OK;
-      }
+    if (status != NB_OK) {
+      out->fail(PROBE_STAGE_CONFIG, status, NB_TEXT("cannot read SHAR"));
+      return NB_OK;
+    }
+    bool all_zero = true;
+    for (uint8_t i = 0; i < 6u; ++i) {
+      if (mac.bytes[i] != 0u) all_zero = false;
+    }
+    if (all_zero) {
+      out->fail(PROBE_STAGE_CONFIG, NB_NOT_READY,
+                NB_TEXT("the MAC address is all zeroes, so begin() has not run"),
+                NB_TEXT("SHAR"), kRegShar, 0, 1);
+      return NB_OK;
     }
 
     // Carrier last, because everything above can pass with the cable out.
     out->stage = PROBE_STAGE_LINK;
     uint8_t phycfgr = 0;
     status = readCommon(kRegPhycfgr, &phycfgr, 1);
-    if (status == NB_OK && (phycfgr & 0x01u) == 0u) {
+    if (status != NB_OK) {
+      out->fail(PROBE_STAGE_LINK, status, NB_TEXT("cannot read PHYCFGR"));
+      return NB_OK;
+    }
+    if ((phycfgr & 0x01u) == 0u) {
       out->fail(PROBE_STAGE_LINK, NB_BUS_ERROR,
                 NB_TEXT("no carrier - check the cable and the switch port"),
                 NB_TEXT("PHYCFGR"), kRegPhycfgr, phycfgr, phycfgr | 0x01u);
@@ -1075,7 +1089,7 @@ class W5500Driver {
                                static_cast<uint8_t>(block << 3)};   // read, VDM
     SpiSelection selection(bus_.spi, bus_.chip_select);
     const Status status = selection.transfer(header, 0, 3);
-    return chain(status, selection.transfer(0, data, length));
+    return status == NB_OK ? selection.transfer(0, data, length) : status;
   }
 
   Status writeBlock(uint8_t block, uint16_t address, const uint8_t* data,
@@ -1086,7 +1100,7 @@ class W5500Driver {
         static_cast<uint8_t>((block << 3) | 0x04u)};                // write, VDM
     SpiSelection selection(bus_.spi, bus_.chip_select);
     const Status status = selection.transfer(header, 0, 3);
-    return chain(status, selection.transfer(data, 0, length));
+    return status == NB_OK ? selection.transfer(data, 0, length) : status;
   }
 
   Status openSocket(uint8_t socket, uint8_t mode, uint16_t local_port) {

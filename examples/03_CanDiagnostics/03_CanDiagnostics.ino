@@ -52,7 +52,12 @@ using namespace niusbus;
 
 Mcp2515 can(/*cs_pin=*/10, /*int_pin=*/2);
 
-static const uint32_t kCrystalHz = 8000000;
+// Match the oscillator marking. The Waveshare Pico-CAN-B schematic shows
+// Y1 = 16 MHz. This changes timing only. Verify the carrier pinout separately.
+#ifndef NIUSBUS_EXAMPLE_CAN_CLOCK_HZ
+#define NIUSBUS_EXAMPLE_CAN_CLOCK_HZ 8000000UL
+#endif
+static const uint32_t kCrystalHz = NIUSBUS_EXAMPLE_CAN_CLOCK_HZ;
 static const uint32_t kBitrateBps = 500000;
 
 static uint32_t last_report_ms = 0;
@@ -170,6 +175,8 @@ void setup() {
     }
   }
 
+  Serial.print(F("Configured oscillator (Hz): "));
+  Serial.println(kCrystalHz);
   reportTiming();
   Serial.println(F("Started in loopback: whatever you send comes straight back."));
 }

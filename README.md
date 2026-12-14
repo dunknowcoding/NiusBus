@@ -9,7 +9,7 @@ the W5500 Lite &middot; the ENC28J60 that needs its own 3.3&nbsp;V supply</sub>
 
 <br><br>
 
-<a href="https://github.com/dunknowcoding/NiusBus"><img alt="version" src="https://img.shields.io/badge/version-0.2.1-1f6feb?style=for-the-badge"></a>
+<a href="https://github.com/dunknowcoding/NiusBus"><img alt="version" src="https://img.shields.io/badge/version-0.2.2-1f6feb?style=for-the-badge"></a>
 <a href="LICENSE"><img alt="licence" src="https://img.shields.io/badge/licence-MIT-3fb950?style=for-the-badge"></a>
 <img alt="boards" src="https://img.shields.io/badge/boards-48-8957e5?style=for-the-badge">
 <img alt="dependencies" src="https://img.shields.io/badge/dependencies-none-6e7681?style=for-the-badge">
@@ -174,9 +174,28 @@ CanFrame frame;
 while (can.available() && can.receive(&frame) == NB_OK) { /* ... */ }
 ```
 
-Read the number on the metal can. An 8 MHz board told it has 16 MHz runs every
-bit rate at half speed and receives nothing — the most common MCP2515 problem,
-and not a wiring fault.
+Read the oscillator marking before choosing a rate. Examples 02, 03 and
+15 use 8 MHz by default. Set `NIUSBUS_EXAMPLE_CAN_CLOCK_HZ` to `16000000UL`
+for a confirmed 16 MHz oscillator. An 8 MHz oscillator configured as 16 MHz
+halves the bus rate. The reverse doubles it. The clock setting only affects
+timing. Confirm the board's supply, pinout and logic levels separately.
+
+| Oscillator | 500 kbps at the default sample point | 1 Mbps |
+|---|---|---|
+| 8 MHz | 8 TQ, PS2 = 2, SJW = 1 | Rejected before SPI access |
+| 16 MHz | 16 TQ, PS2 = 4, SJW = 3 | 8 TQ, PS2 = 2, SJW = 1 |
+
+The solver enforces the [MCP2515 data sheet](https://ww1.microchip.com/downloads/en/DeviceDoc/MCP2515-Stand-Alone-CAN-Controller-with-SPI-20001801J.pdf)
+sections 5.5 and 5.7 segment limits. It clamps the requested sample point to
+the available segments and reports the computed result in example 03.
+Check propagation delay and bit timing on the actual bus. Internal loopback
+cannot prove the oscillator value. Table 13-2 permits clock inputs above
+25 MHz up to 40 MHz only at 4.5–5.5 V.
+
+The [Waveshare Pico-CAN-B schematic](https://files.waveshare.com/upload/1/13/PICO-CAN-B-sch.pdf)
+shows Y1 at 16 MHz and a 3.3 V controller rail. The [product guide](https://www.waveshare.com/wiki/Pico-CAN-B)
+names SIT65HVD230DR while the drawing labels SN65HVD230. Inspect the actual
+part and solder links. The example's Uno wiring does not describe this carrier.
 
 </details>
 
@@ -455,3 +474,23 @@ For bring-up, check TX/RX against the board labels and connect a compatible
 CAN transceiver. Test loopback, then run example 16 on two terminated nodes
 at 500 kbit/s. Verify acknowledgments, remote frames, mixed IDs, RX overflow,
 a missing peer and bus-off recovery. Compile checks do not verify the bus.
+
+### Hardware probe on an idle bench
+
+Open `15_HardwareProbe` and set the host pins to match your board. The default
+is MCP2515. For a W5500 define `PROBE_W5500` before the selector block in
+the sketch, or set the Arduino CLI build property
+`compiler.cpp.extra_flags=-DPROBE_W5500`. Use only one probe target.
+
+For [WIZ850io](https://docs.wiznet.io/Product/ioModule/WIZ850io), check the
+[V1.1 drawing](https://docs.wiznet.io/assets/files/wiz850io_sch_v110-3fcc19fc2acaf16f15c5f08f9c8330cb.pdf).
+J1 carries MOSI, SCLK, chip select and INTn. MISO and RSTn are on J2.
+Use regulated 3.3 V and common ground. With RSTn wired, the driver requests
+600 µs low and 60 ms settling before SPI. Verify these on the actual board.
+VERSIONR = 0x04 identifies the W5500 chip only.
+
+Run the self-test before starting traffic. It temporarily changes CNF3 on
+MCP2515 or RTR on W5500. Check both the call status and `result.passed()`.
+If restoration cannot be verified, reinitialize the controller before using
+the bus. A failed PHY register read is an I/O error. A successful read
+showing no link is a separate condition. See the [W5500 register map](https://docs.wiznet.io/img/products/w5500/W5500_ds_v110e.pdf).
